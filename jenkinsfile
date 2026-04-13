@@ -1,0 +1,100 @@
+pipeline {
+    agent any
+
+    environment {
+        ROLL_NO = "batch2_2022BCS0101"
+        IMAGE_NAME = "ml-model-${ROLL_NO}"
+        IMAGE_TAG = "latest"
+        DOCKER_REGISTRY = "docker.io/yourusername"
+    }
+
+    stages {
+
+        stage('Source Code Checkout') {
+            steps {
+                echo "=== [${ROLL_NO}] Stage: Source Code Checkout ==="
+                checkout scm
+                sh 'echo "Source code checked out successfully - ${ROLL_NO}"'
+            }
+        }
+
+        stage('Dependency Installation') {
+            steps {
+                echo "=== [${ROLL_NO}] Stage: Dependency Installation ==="
+                sh '''
+                    python3 -m venv venv
+                    . venv/bin/activate
+                    pip install --upgrade pip
+                    pip install -r requirements.txt
+                    echo "Dependencies installed - batch2_2022BCS0101"
+                '''
+            }
+        }
+
+        stage('Model Training') {
+            steps {
+                echo "=== [${ROLL_NO}] Stage: Model Training ==="
+                sh '''
+                    . venv/bin/activate
+                    python3 train.py --rollno batch2_2022BCS0101
+                    echo "Model training complete - batch2_2022BCS0101"
+                '''
+            }
+        }
+
+        stage('Metrics Generation') {
+            steps {
+                echo "=== [${ROLL_NO}] Stage: Metrics Generation ==="
+                sh '''
+                    . venv/bin/activate
+                    python3 evaluate.py --rollno batch2_2022BCS0101
+                    echo "Metrics generated - batch2_2022BCS0101"
+                '''
+                archiveArtifacts artifacts: 'metrics_batch2_2022BCS0101.txt', allowEmptyArchive: false
+            }
+        }
+
+        stage('Docker Image Build') {
+            steps {
+                echo "=== [${ROLL_NO}] Stage: Docker Image Build ==="
+                sh '''
+                    docker build \
+                        --build-arg ROLL_NO=batch2_2022BCS0101 \
+                        -t ${IMAGE_NAME}:${IMAGE_TAG} .
+                    echo "Docker image built: ${IMAGE_NAME}:${IMAGE_TAG} - batch2_2022BCS0101"
+                '''
+            }
+        }
+
+        stage('Docker Image Push') {
+            steps {
+                echo "=== [${ROLL_NO}] Stage: Docker Image Push ==="
+                withCredentials([usernamePassword(
+                    credentialsId: 'docker-hub-credentials',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                        docker tag ${IMAGE_NAME}:${IMAGE_TAG} ${DOCKER_REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}
+                        docker push ${DOCKER_REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}
+                        echo "Docker image pushed - batch2_2022BCS0101"
+                    '''
+                }
+            }
+        }
+
+    }
+
+    post {
+        success {
+            echo "=== Pipeline SUCCESS - batch2_2022BCS0101 ==="
+        }
+        failure {
+            echo "=== Pipeline FAILED - batch2_2022BCS0101 ==="
+        }
+        always {
+            sh 'docker logout || true'
+        }
+    }
+}
